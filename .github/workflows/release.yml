@@ -1,0 +1,59 @@
+name: Build release zip
+
+on:
+  push:
+    paths:
+      - 'parts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Join parts back into the zip
+        run: |
+          set -e
+          ls -l parts
+          cat parts/part_* > Lucent_v4.9.27_free.zip
+          ls -l Lucent_v4.9.27_free.zip
+          echo "SHA256:"; sha256sum Lucent_v4.9.27_free.zip
+
+      - name: Verify it is a valid zip
+        run: |
+          set -e
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile('Lucent_v4.9.27_free.zip')
+          bad = z.testzip()
+          if bad:
+              raise SystemExit('corrupt member: ' + bad)
+          names = z.namelist()
+          print('members:', len(names))
+          print('has exe:', any(n.endswith('Lucent.exe') for n in names))
+          print('has ffmpeg:', any(n.endswith('ffmpeg.exe') for n in names))
+          PY
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.9.27
+          name: Lucent 4.9.27 (무료판)
+          body: |
+            Lucent 무료판 4.9.27
+
+            드라이브에 뭐가 큰지 한눈에 보고, 영상·사진 용량을 화질 그대로 줄이는 Windows 프로그램입니다.
+
+            - 설치 없이 실행 (압축을 풀고 Lucent.exe 실행)
+            - Windows 10 / 11 (64비트)
+            - 무료판: 영상·사진 줄이기 한 번에 5개, 기본 정리·큰 파일·종류별 보기 사용 가능
+            - Pro 판 기능은 둘러볼 수 있고 실행만 제한됩니다
+
+            압축을 풀면 Lucent.exe 와 ffmpeg.exe 가 함께 들어 있습니다. 둘을 같은 폴더에 두고 Lucent.exe 를 실행하세요.
+          files: Lucent_v4.9.27_free.zip
+          draft: false
+          prerelease: false
