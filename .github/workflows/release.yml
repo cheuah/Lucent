@@ -3,39 +3,61 @@ name: Build release zip
 on:
   push:
     paths:
-      - 'parts/**'
+      - 'app/**'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  join:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Join parts back into the zip
+      - name: Unpack app files
         run: |
           set -e
-          ls -l parts
-          cat parts/part_* > Lucent_v4.9.27_free.zip
-          ls -l Lucent_v4.9.27_free.zip
-          echo "SHA256:"; sha256sum Lucent_v4.9.27_free.zip
+          ls -l app
+          mkdir -p out
+          unzip -q app/Lucent_app.zip -d out
+          find out -type f | sort
 
-      - name: Verify it is a valid zip
+      - name: Fetch LGPL ffmpeg (BtbN build)
         run: |
           set -e
+          URL="https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip"
+          curl -fsSL "$URL" -o ff.zip
+          ls -l ff.zip
+          unzip -q ff.zip -d ff
+          SRC=$(find ff -name ffmpeg.exe -type f | head -1)
+          echo "found: $SRC"
+          cp "$SRC" out/Lucent_Free/ffmpeg.exe
+          ls -l out/Lucent_Free
+
+      - name: Check the ffmpeg binary is there
+        run: |
+          set -e
+          test -s out/Lucent_Free/ffmpeg.exe
+          ls -l out/Lucent_Free/ffmpeg.exe
+
+      - name: Make the release zip
+        run: |
+          set -e
+          cd out
+          zip -q -9 -r ../Lucent_v4.9.27_free.zip Lucent_Free
+          cd ..
+          ls -l Lucent_v4.9.27_free.zip
+          sha256sum Lucent_v4.9.27_free.zip
           python3 - <<'PY'
           import zipfile
           z = zipfile.ZipFile('Lucent_v4.9.27_free.zip')
           bad = z.testzip()
-          if bad:
-              raise SystemExit('corrupt member: ' + bad)
+          if bad: raise SystemExit('corrupt: ' + bad)
           names = z.namelist()
           print('members:', len(names))
-          print('has exe:', any(n.endswith('Lucent.exe') for n in names))
-          print('has ffmpeg:', any(n.endswith('ffmpeg.exe') for n in names))
+          for n in sorted(names): print(' ', n)
           PY
 
       - name: Publish release asset
